@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Add yourself to the directory
+    url: https://github.com/tokenshore/talent/blob/main/JOINING.md
+    about: Open a pull request that adds people/<your-username>.md.
+  - name: Questions
+    url: https://github.com/orgs/tokenshore/discussions
+    about: Ask in tokenshore Discussions.

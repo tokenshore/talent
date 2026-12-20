@@ -1,0 +1,55 @@
+name: Post a role
+description: Hiring, or need a contractor or consultant? Describe the work. The maintainer reviews every post before it is labelled open.
+title: "Role: "
+labels: ["role", "pending-review"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Posts are public and reviewed by the maintainer. People listed in the directory reply to you directly; tokenshore doesn't broker, screen or take fees. Roles unrelated to developer tooling, AI coding agents, Rust, Zig or systems work, recruiting-agency bulk posts and anything that asks for payment from applicants are closed.
+  - type: input
+    id: organisation
+    attributes:
+      label: Organisation
+      description: Who is hiring. "Confidential" is fine if you say what kind of organisation it is.
+    validations:
+      required: true
+  - type: dropdown
+    id: type
+    attributes:
+      label: Type of work
+      options: [Full-time, Part-time, Contract, Consulting engagement, Research collaboration, Speaking]
+    validations:
+      required: true
+  - type: input
+    id: location
+    attributes:
+      label: Location and work mode
+      placeholder: Remote (UTC-5 to UTC+1), or London hybrid
+    validations:
+      required: true
+  - type: textarea
+    id: work
+    attributes:
+      label: The work
+      description: What needs doing, and which skills matter. Mention the tokenshore projects it relates to, if any.
+    validations:
+      required: true
+  - type: input
+    id: pay
+    attributes:
+      label: Pay or budget (optional)
+  - type: input
+    id: apply
+    attributes:
+      label: How to apply
+      description: An https:// link to the posting or an application page.
+    validations:
+      required: true
+  - type: checkboxes
+    id: terms
+    attributes:
+      label: Terms
+      options:
+        - label: This is a real role I'm authorised to post, and applicants are never asked to pay anything.
+          required: true
