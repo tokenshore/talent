@@ -11,7 +11,9 @@ Everyone listed here has had at least one pull request merged in a public [token
 ## Directory
 
 <!-- directory:start -->
-_No entries yet. Be the first: see [how to add yourself](JOINING.md)._
+| | Who | What they do | Availability | Areas | Merged PRs |
+|---|---|---|---|---|---|
+| <img src="https://github.com/lutchh.png?size=96" width="40" height="40" alt="lutchh"> | [Doğukan Özdemir](people/lutchh.md) · [@lutchh](https://github.com/lutchh) | Full-stack developer, Python, Rust, PHP, JavaScript, developer tools, and coding agents | Open to offers · contract, consulting · remote | Rust, Python, JavaScript, PHP, Git internals, CLI tools, web development | [2](https://github.com/search?q=org%3Atokenshore+is%3Apublic+is%3Apr+is%3Amerged+author%3Alutchh&type=pullrequests) |
 <!-- directory:end -->
 
 ## How it works
