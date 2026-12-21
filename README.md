@@ -16,7 +16,7 @@ _No entries yet. Be the first: see [how to add yourself](JOINING.md)._
 
 ## How it works
 
-- **Proof of work, not claims.** You can only be listed once a pull request of yours has been merged in a public tokenshore repository, and your page links it. An automated check confirms this on every pull request here, and the table shows how many tokenshore pull requests each person has had merged.
+- **Proof of work, not claims.** You can only be listed once a pull request of yours has been merged in a public tokenshore repository, and your page links it. An automated check confirms this on every pull request here, and the table shows how many tokenshore pull requests each person has had merged. The table is rebuilt automatically when a page changes and once a day.
 - **Real profiles.** Everyone listed has a complete GitHub profile with a name, a bio and their own profile picture, on an account in good standing. Accounts GitHub has flagged or suspended can't be listed.
 - **Run by the maintainer.** [@dipankar](https://github.com/dipankar) reviews and merges every page and every role post.
 - **A directory, not a team.** A page here gives no access to any tokenshore repository and doesn't make anyone a member of the organisation. Contributors are credited separately, on the contributor wall on the [tokenshore profile](https://github.com/tokenshore).
