@@ -1,0 +1,77 @@
+name: directory
+
+# Rebuilds the directory table in README.md from people/*.md and proposes the change as a pull
+# request on the branch directory-refresh (main is protected, so nothing is pushed to it directly).
+# Opening the pull request needs the repository setting "Allow GitHub Actions to create and approve
+# pull requests"; without it this job fails with an error that says so.
+
+on:
+  push:
+    branches: [main]
+    paths: ["people/**"]
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: directory
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: directory-refresh
+      TITLE: Refresh directory
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - name: rebuild the table
+        run: python3 scripts/build_index.py
+
+      - name: open or update the pull request
+        run: |
+          existing=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if git diff --quiet -- README.md; then
+            echo "The directory is up to date."
+            if [ -n "$existing" ]; then
+              gh pr close "$existing" --delete-branch --comment "The directory on main is already up to date."
+            fi
+            exit 0
+          fi
+          git diff --stat -- README.md
+
+          if git fetch --quiet origin "$BRANCH" 2>/dev/null && git diff --quiet FETCH_HEAD -- README.md && [ -n "$existing" ]; then
+            echo "Pull request #$existing already has this table."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git commit --quiet -m "$TITLE" -- README.md
+          git push --quiet --force origin "$BRANCH"
+
+          body="Rebuilt from \`people/*.md\` by the \`directory\` workflow ([run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)). Merged pull request counts come from GitHub search. Check the table and merge."
+          if [ -n "$existing" ]; then
+            gh pr edit "$existing" --title "$TITLE" --body "$body"
+            echo "Updated pull request #$existing."
+            exit 0
+          fi
+          if ! out=$(gh pr create --head "$BRANCH" --base main --title "$TITLE" --body "$body" 2>&1); then
+            echo "$out"
+            if grep -qi "not permitted to create or approve pull requests" <<<"$out"; then
+              echo "::error title=Pull requests from Actions are off::The refreshed table is on the branch $BRANCH, but this workflow can't open a pull request because the repository setting 'Allow GitHub Actions to create and approve pull requests' (Settings > Actions > General > Workflow permissions) is off. Turn it on, or open the pull request by hand: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH"
+            else
+              echo "::error title=Could not open the pull request::gh pr create failed; the refreshed table is on the branch $BRANCH."
+            fi
+            exit 1
+          fi
+          echo "Opened $out"
