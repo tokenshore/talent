@@ -3,7 +3,7 @@ github: lukedale7776-web
 name: Om Acharya
 headline: Computer science student and open-source contributor focused on developer tools
 availability: open-to-offers
-open_to: internships, open-source collaboration
+open_to: collaboration
 work_mode: remote
 location: India
 timezone: UTC+5:30
@@ -13,7 +13,7 @@ links: https://www.linkedin.com/in/om-acharya-dev
 
 ## What I can do for you
 
-I contribute to open-source developer tools, with an interest in improving Git workflows, CLI reliability and coding-agent integrations. I can help investigate bugs, implement focused fixes and improve tooling through pull requests.
+I work on Git and CLI tools. In STKD, I fixed a bug that broke links to child branches when someone stopped tracking their parent branch. I am open to remote internships and open-source collaboration, especially on developer tools and coding-agent integrations.
 
 ## Proof of work
 
