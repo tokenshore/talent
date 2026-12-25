@@ -118,6 +118,104 @@ class Pages(unittest.TestCase):
                 self.assertIn(message, " ".join(self.errors(PAGE + example + "\n")))
 
 
+class Links(unittest.TestCase):
+    """Every external link in the page counts toward the limit of 3, wherever it appears."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        (self.dir / "people").mkdir()
+        self.addCleanup(shutil.rmtree, self.dir)
+
+    def errors(self, text: str, owner_of=None) -> list[str]:
+        path = self.dir / "people" / f"{LOGIN}.md"
+        path.write_text(text, encoding="utf-8")
+        return entry.validate(path, LOGIN, owner_of)
+
+    def link_errors(self, text: str, owner_of=None) -> list[str]:
+        return [e for e in self.errors(text, owner_of) if "external links" in e]
+
+    def test_body_links_count_with_front_matter_links(self):
+        # 2 in front matter + 2 in the body = 4
+        page = PAGE + "- [Blog](https://blog.example.org)\n- [Talk](https://talks.example.net/1)\n"
+        errs = self.link_errors(page)
+        self.assertEqual(len(errs), 1)
+        self.assertIn("has 4 external links", errs[0])
+
+    def test_three_links_are_fine(self):
+        self.assertEqual(self.errors(PAGE + "- [Blog](https://blog.example.org)\n"), [])
+
+    def test_bare_urls_and_www_count(self):
+        page = PAGE + "See https://one.example.org and www.two.example.org\n"
+        self.assertIn("has 4 external links", " ".join(self.link_errors(page)))
+
+    def test_html_href_counts(self):
+        page = PAGE + '<a href="https://one.example.org">x</a> <a href="https://two.example.org">y</a>\n'
+        self.assertIn("has 4 external links", " ".join(self.link_errors(page)))
+
+    def test_links_without_front_matter_field(self):
+        page = PAGE.replace("links: https://example.com, https://www.linkedin.com/in/octo-dev\n", "")
+        body = "".join(f"- [{i}](https://site{i}.example.org)\n" for i in range(4))
+        self.assertIn("has 4 external links", " ".join(self.link_errors(page + body)))
+
+    def test_same_link_twice_counts_once(self):
+        page = PAGE + "Reach me at [my site](https://example.com/) or https://www.linkedin.com/in/octo-dev.\n"
+        self.assertEqual(self.errors(page), [])
+
+    def test_own_org_pull_requests_and_issues_are_free(self):
+        body = "".join(f"- [PR {n}](https://github.com/{ORG}/repo/pull/{n})\n" for n in range(20, 30))
+        body += f"- [Issue](https://github.com/{ORG}/repo/issues/7#issuecomment-1)\n"
+        body += f"- [Files](https://github.com/{ORG}/repo/pull/31/files)\n"
+        self.assertEqual(self.errors(PAGE + body), [])
+        self.assertEqual(self.errors(PAGE + body, owner_of=lambda repo, n: LOGIN.upper()), [])
+
+    def test_someone_elses_org_pull_requests_count(self):
+        body = "".join(f"- [PR {n}](https://github.com/{ORG}/repo/pull/{n})\n" for n in range(20, 22))
+        owner = lambda repo, n: LOGIN if n == 12 else "someone-else"  # noqa: E731
+        self.assertIn("has 4 external links", " ".join(self.link_errors(PAGE + body, owner)))
+
+    def test_missing_org_pull_request_counts(self):
+        body = "".join(f"- [PR {n}](https://github.com/{ORG}/repo/pull/{n})\n" for n in range(20, 22))
+        owner = lambda repo, n: LOGIN if n == 12 else None  # noqa: E731
+        self.assertIn("has 4 external links", " ".join(self.link_errors(PAGE + body, owner)))
+
+    def test_other_orgs_count(self):
+        body = "".join(f"- [PR {n}](https://github.com/some-other-org/repo/pull/{n})\n" for n in range(2))
+        self.assertIn("has 4 external links", " ".join(self.link_errors(PAGE + body)))
+
+    def test_own_profile_is_free_but_own_repositories_count(self):
+        free = PAGE + f"- [GitHub](https://github.com/{LOGIN.upper()})\n- https://github.com/{LOGIN}/\n"
+        self.assertEqual(self.errors(free), [])
+        repos = PAGE + f"- https://github.com/{LOGIN}/a\n- https://github.com/{LOGIN}/b\n"
+        self.assertIn("has 4 external links", " ".join(self.link_errors(repos)))
+        other = PAGE + "- https://github.com/someone\n- https://github.com/other\n"
+        self.assertIn("has 4 external links", " ".join(self.link_errors(other)))
+
+
+class Html(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp())
+        (self.dir / "people").mkdir()
+        self.addCleanup(shutil.rmtree, self.dir)
+
+    def errors(self, text: str) -> list[str]:
+        path = self.dir / "people" / f"{LOGIN}.md"
+        path.write_text(text, encoding="utf-8")
+        return [e for e in entry.validate(path, LOGIN) if "raw HTML" in e]
+
+    def test_raw_html_is_rejected(self):
+        for html in ('<a href="https://example.com">site</a>', '<img src="https://example.com/x.png">',
+                     "<details><summary>More</summary>text</details>", "line<br/>break", "<!-- hidden -->",
+                     "<DIV>shout</DIV>"):
+            with self.subTest(html=html):
+                self.assertEqual(len(self.errors(PAGE + html + "\n")), 1)
+
+    def test_markdown_is_fine(self):
+        for text in ("<https://example.com>", "`Vec<T>` in code", "```rust\nlet v: Vec<u8> = vec![];\n```",
+                     "a < b and c > d", "x<5 and y>3"):
+            with self.subTest(text=text):
+                self.assertEqual(self.errors(PAGE + text + "\n"), [])
+
+
 def fake_api(*, search_users=None, merged=1, user=None, socials=()):
     """A stand-in for check_pr.get that answers the calls eligibility() makes."""
     def get(url, raw=False):
@@ -198,10 +296,29 @@ class PullRequest(unittest.TestCase):
         (self.dir / "people" / f"{LOGIN}.md").write_text(PAGE, encoding="utf-8")
         self.addCleanup(shutil.rmtree, self.dir)
 
-    def main(self, author, *files) -> int:
+    def main(self, author, *files, owner=LOGIN) -> int:
         with mock.patch.object(check_pr, "eligibility", return_value=[]), \
+             mock.patch.object(check_pr, "issue_author", return_value=owner), \
              mock.patch("builtins.print"):
             return check_pr.main(["check_pr.py", str(self.dir), author, *files])
+
+    def test_pull_requests_linked_must_be_the_authors_to_be_free(self):
+        page = self.dir / "people" / f"{LOGIN}.md"
+        page.write_text(PAGE + f"- https://github.com/{ORG}/r/pull/1\n- https://github.com/{ORG}/r/pull/2\n",
+                        encoding="utf-8")
+        self.assertEqual(self.main(LOGIN, f"people/{LOGIN}.md"), 0)
+        self.assertEqual(self.main(LOGIN, f"people/{LOGIN}.md", owner="someone-else"), 1)
+
+    def test_issue_author(self):
+        with mock.patch.object(check_pr, "get", return_value={"user": {"login": "octo-dev"}}) as get:
+            self.assertEqual(check_pr.issue_author("repo", 5), "octo-dev")
+        self.assertTrue(get.call_args[0][0].endswith(f"/repos/{ORG}/repo/issues/5"))
+        missing = urllib.error.HTTPError("u", 404, "Not Found", {}, io.BytesIO())
+        with mock.patch.object(check_pr, "get", side_effect=missing):
+            self.assertIsNone(check_pr.issue_author("repo", 5))
+        limited = urllib.error.HTTPError("u", 403, "rate limited", {}, io.BytesIO())
+        with mock.patch.object(check_pr, "get", side_effect=limited), self.assertRaises(urllib.error.HTTPError):
+            check_pr.issue_author("repo", 5)
 
     def test_own_page(self):
         self.assertEqual(self.main(LOGIN, f"people/{LOGIN}.md"), 0)

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import sys
 from pathlib import Path
+from typing import Callable, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hub import EXTRA_RULES, ORG  # noqa: E402
@@ -19,6 +20,51 @@ EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 PHONE = re.compile(r"\+?\d[\d\s().-]{8,}\d")
 TRACKING = re.compile(r"(?i)(utm_[a-z]+=|[?&]ref=|[?&]aff(iliate)?=|bit\.ly/|tinyurl\.com/)")
 ORG_PR_LINK = re.compile(rf"https://github\.com/{re.escape(ORG)}/[A-Za-z0-9._-]+/pull/\d+", re.IGNORECASE)
+MAX_LINKS = 3
+# Every external link: markdown links and images, bare URLs, autolinks, HTML href/src and www. autolinks.
+URL = re.compile(r"(?:https?://|\bwww\.)[^\s<>\"'`()\[\]{}]+", re.IGNORECASE)
+ORG_ITEM = re.compile(rf"https?://github\.com/{re.escape(ORG)}/([A-Za-z0-9._-]+)/(?:pull|issues)/(\d+)"
+                      r"(?:[/#?]\S*)?", re.IGNORECASE)
+PROFILE = re.compile(r"https?://(?:www\.)?github\.com/([A-Za-z0-9-]+)/?", re.IGNORECASE)
+# Raw HTML: tags (<a ...>, </div>, <br/>) and comments. Markdown autolinks like <https://x> are not tags.
+HTML = re.compile(r"<!--|</?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?/?>")
+CODE = re.compile(r"```.*?```|~~~.*?~~~|`[^`\n]*`", re.DOTALL)
+
+# owner_of(repo, number) -> login of whoever opened that issue or pull request in ORG, or None.
+OwnerOf = Callable[[str, int], Optional[str]]
+
+
+def page_links(text: str) -> list[str]:
+    """Every distinct external URL in the page, front matter and body, in order of appearance."""
+    seen: dict[str, str] = {}
+    for match in URL.finditer(text):
+        url = match.group(0).rstrip(".,;:!?*_~")
+        seen.setdefault(url.rstrip("/").lower(), url)
+    return list(seen.values())
+
+
+def counted_links(text: str, login: str, owner_of: OwnerOf | None = None) -> list[str]:
+    """The links that count toward MAX_LINKS.
+
+    Free: the person's GitHub profile, and issues or pull requests in ORG that they opened.
+    Without owner_of (offline), every ORG issue or pull request link is taken to be their own.
+    """
+    counted = []
+    for url in page_links(text):
+        profile = PROFILE.fullmatch(url)
+        if profile and profile.group(1).lower() == login.lower():
+            continue
+        item = ORG_ITEM.fullmatch(url)
+        if item and (owner_of is None
+                     or (owner_of(item.group(1), int(item.group(2))) or "").lower() == login.lower()):
+            continue
+        counted.append(url)
+    return counted
+
+
+def raw_html(text: str) -> list[str]:
+    """Raw HTML tags or comments outside code spans and code blocks."""
+    return sorted(set(HTML.findall(CODE.sub("", text))))
 
 
 def parse(text: str) -> tuple[dict[str, str], str]:
@@ -42,13 +88,14 @@ def parse(text: str) -> tuple[dict[str, str], str]:
     return meta, body
 
 
-def validate(path: Path, author: str | None = None) -> list[str]:
+def validate(path: Path, author: str | None = None, owner_of: OwnerOf | None = None) -> list[str]:
     errors: list[str] = []
     login = path.stem
     if path.parent.name != "people" or path.suffix != ".md" or login != login.lower():
         return [f"{path}: pages live at people/<lower-case-username>.md"]
     try:
-        meta, body = parse(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        meta, body = parse(text)
     except (ValueError, UnicodeDecodeError) as exc:
         return [f"{path}: {exc}"]
     for key in REQUIRED:
@@ -79,8 +126,14 @@ def validate(path: Path, author: str | None = None) -> list[str]:
     if len(areas) > 8:
         errors.append("areas: list at most 8")
     links = [v.strip() for v in meta.get("links", "").split(",") if v.strip()]
-    if len(links) > 3:
-        errors.append("links: at most 3")
+    extra = counted_links(text, login, owner_of)
+    if len(extra) > MAX_LINKS:
+        errors.append(f"the page has {len(extra)} external links ({', '.join(extra)}); the limit is "
+                      f"{MAX_LINKS} in the whole page, front matter and text together (links to your own "
+                      f"{ORG} pull requests and issues and to your GitHub profile don't count)")
+    tags = raw_html(text)
+    if tags:
+        errors.append(f"use Markdown only, not raw HTML (found {', '.join(tags[:5])})")
     for link in links:
         if not link.startswith("https://"):
             errors.append(f"links: '{link}' must start with https://")

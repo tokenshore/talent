@@ -65,6 +65,17 @@ def merged_pr_count(login: str) -> int:
     return get(f"{API}/search/issues?q={q}&per_page=1").get("total_count", 0)
 
 
+def issue_author(repo: str, number: int) -> str | None:
+    """Login of whoever opened issue or pull request `number` in ORG/`repo`; None if there is none."""
+    try:
+        item = get(f"{API}/repos/{urllib.parse.quote(ORG)}/{urllib.parse.quote(repo)}/issues/{number}")
+    except urllib.error.HTTPError as exc:
+        if exc.code in (404, 410):
+            return None
+        raise  # rate limits and outages fail the run loudly
+    return (item.get("user") or {}).get("login")
+
+
 def eligibility(login: str) -> list[str]:
     reason = in_good_standing(login)
     if reason:
@@ -99,7 +110,7 @@ def main(argv: list[str]) -> int:
             problems.append(f"{name}: a pull request may only add, change or remove {own}")
     path = root / own
     if own in changed and path.exists():
-        problems += validate(path, author)
+        problems += validate(path, author, owner_of=issue_author)
     if own in changed:
         problems += eligibility(author)
     if not changed:
